@@ -1,0 +1,947 @@
+# Cold config: read ONCE at startup. Values are not validated, so keep them sensible (e.g. timeouts > 0).
+# To change anything: edit this file and restart the service.
+# Secrets are NOT stored here; they come from environment variables (today only REDIS_PASSWORD).
+# Every duration is an integer in milliseconds; its key ends in _ms.
+
+server:
+  addr: ":8080"
+  read_timeout_ms: 5000
+  write_timeout_ms: 10000
+  shutdown_timeout_ms: 10000
+
+search:
+  global_timeout_ms: 2000      # budget for the whole provider fan-out
+  ranking_weights:             # best-value score weights; must sum to 1
+    price: 0.8                 # lowest price is best
+    duration: 0.15             # shortest total duration (layovers included) is best
+    stops: 0.05                # fewest stops is best
+
+cache:
+  ttl_ms: 120000               # short, because fares change
+  redis:
+    addr: ""                   # empty → no cache (local default). e.g. "localhost:6379"
+    db: 0
+    protocol: 2                # RESP2; needed for Redis < 6
+    timeout_ms: 100            # per command; a slow or down Redis must not eat the provider timeout
+                               # password: env REDIS_PASSWORD
+
+# Mock payloads below start with the flights of sample_response/, unchanged (a test checks this).
+# After them come extra flights so round-trip and multi-city searches have results:
+#   DPS → CGK on 2025-12-20, DPS → UPG on 2025-12-18, UPG → CGK on 2025-12-22.
+providers:
+  garuda_indonesia:
+    enabled: true
+    base_url: "https://api.garuda-indonesia.mock/v1/flights/search"
+    timeout_ms: 800            # caps the rate-limit wait, every attempt and every backoff
+    rate_limit:                # shared by every search; when hit, the call waits for a slot
+      requests_per_second: 10
+      burst: 5
+    retry:                     # only "service unavailable" is retried
+      max_attempts: 3          # 1 = no retry
+      initial_backoff_ms: 50   # doubles after each failed attempt
+      max_backoff_ms: 200
+    use_mock: true
+    mock:
+      delay_min_ms: 50
+      delay_max_ms: 100
+      fail_rate: 0.0
+      payload: |
+        {
+          "status": "success",
+          "flights": [
+            {
+              "flight_id": "GA400",
+              "airline": "Garuda Indonesia",
+              "airline_code": "GA",
+              "departure": {
+                "airport": "CGK",
+                "city": "Jakarta",
+                "time": "2025-12-15T06:00:00+07:00",
+                "terminal": "3"
+              },
+              "arrival": {
+                "airport": "DPS",
+                "city": "Denpasar",
+                "time": "2025-12-15T08:50:00+08:00",
+                "terminal": "I"
+              },
+              "duration_minutes": 110,
+              "stops": 0,
+              "aircraft": "Boeing 737-800",
+              "price": {
+                "amount": 1250000,
+                "currency": "IDR"
+              },
+              "available_seats": 28,
+              "fare_class": "economy",
+              "baggage": {
+                "carry_on": 1,
+                "checked": 2
+              },
+              "amenities": [
+                "wifi",
+                "meal",
+                "entertainment"
+              ]
+            },
+            {
+              "flight_id": "GA410",
+              "airline": "Garuda Indonesia",
+              "airline_code": "GA",
+              "departure": {
+                "airport": "CGK",
+                "city": "Jakarta",
+                "time": "2025-12-15T09:30:00+07:00",
+                "terminal": "3"
+              },
+              "arrival": {
+                "airport": "DPS",
+                "city": "Denpasar",
+                "time": "2025-12-15T12:25:00+08:00",
+                "terminal": "I"
+              },
+              "duration_minutes": 115,
+              "stops": 0,
+              "aircraft": "Airbus A330-300",
+              "price": {
+                "amount": 1450000,
+                "currency": "IDR"
+              },
+              "available_seats": 15,
+              "fare_class": "economy",
+              "baggage": {
+                "carry_on": 1,
+                "checked": 2
+              },
+              "amenities": [
+                "wifi",
+                "power_outlet",
+                "meal",
+                "entertainment"
+              ]
+            },
+            {
+              "flight_id": "GA315",
+              "airline": "Garuda Indonesia",
+              "airline_code": "GA",
+              "departure": {
+                "airport": "CGK",
+                "city": "Jakarta",
+                "time": "2025-12-15T14:00:00+07:00",
+                "terminal": "3"
+              },
+              "arrival": {
+                "airport": "SUB",
+                "city": "Surabaya",
+                "time": "2025-12-15T15:30:00+07:00",
+                "terminal": "2"
+              },
+              "duration_minutes": 90,
+              "stops": 0,
+              "aircraft": "Boeing 737",
+              "price": {
+                "amount": 1850000,
+                "currency": "IDR"
+              },
+              "segments": [
+                {
+                  "flight_number": "GA315",
+                  "departure": {
+                    "airport": "CGK",
+                    "time": "2025-12-15T14:00:00+07:00"
+                  },
+                  "arrival": {
+                    "airport": "SUB",
+                    "time": "2025-12-15T15:30:00+07:00"
+                  },
+                  "duration_minutes": 90
+                },
+                {
+                  "flight_number": "GA332",
+                  "departure": {
+                    "airport": "SUB",
+                    "time": "2025-12-15T17:15:00+07:00"
+                  },
+                  "arrival": {
+                    "airport": "DPS",
+                    "time": "2025-12-15T18:45:00+08:00"
+                  },
+                  "duration_minutes": 90,
+                  "layover_minutes": 105
+                }
+              ],
+              "available_seats": 22,
+              "fare_class": "economy",
+              "baggage": {
+                "carry_on": 1,
+                "checked": 2
+              }
+            },
+            {
+              "flight_id": "GA401",
+              "airline": "Garuda Indonesia",
+              "airline_code": "GA",
+              "departure": {
+                "airport": "DPS",
+                "city": "Denpasar",
+                "time": "2025-12-20T10:00:00+08:00",
+                "terminal": "I"
+              },
+              "arrival": {
+                "airport": "CGK",
+                "city": "Jakarta",
+                "time": "2025-12-20T10:50:00+07:00",
+                "terminal": "3"
+              },
+              "duration_minutes": 110,
+              "stops": 0,
+              "aircraft": "Boeing 737-800",
+              "price": {
+                "amount": 1300000,
+                "currency": "IDR"
+              },
+              "available_seats": 30,
+              "fare_class": "economy",
+              "baggage": {
+                "carry_on": 1,
+                "checked": 2
+              },
+              "amenities": [
+                "wifi",
+                "meal",
+                "entertainment"
+              ]
+            },
+            {
+              "flight_id": "GA411",
+              "airline": "Garuda Indonesia",
+              "airline_code": "GA",
+              "departure": {
+                "airport": "DPS",
+                "city": "Denpasar",
+                "time": "2025-12-20T17:00:00+08:00",
+                "terminal": "I"
+              },
+              "arrival": {
+                "airport": "CGK",
+                "city": "Jakarta",
+                "time": "2025-12-20T17:55:00+07:00",
+                "terminal": "3"
+              },
+              "duration_minutes": 115,
+              "stops": 0,
+              "aircraft": "Airbus A330-300",
+              "price": {
+                "amount": 1400000,
+                "currency": "IDR"
+              },
+              "available_seats": 18,
+              "fare_class": "economy",
+              "baggage": {
+                "carry_on": 1,
+                "checked": 2
+              },
+              "amenities": [
+                "wifi",
+                "power_outlet",
+                "meal",
+                "entertainment"
+              ]
+            },
+            {
+              "flight_id": "GA620",
+              "airline": "Garuda Indonesia",
+              "airline_code": "GA",
+              "departure": {
+                "airport": "DPS",
+                "city": "Denpasar",
+                "time": "2025-12-18T09:00:00+08:00",
+                "terminal": "D"
+              },
+              "arrival": {
+                "airport": "UPG",
+                "city": "Makassar",
+                "time": "2025-12-18T10:20:00+08:00",
+                "terminal": "1"
+              },
+              "duration_minutes": 80,
+              "stops": 0,
+              "aircraft": "Boeing 737-800",
+              "price": {
+                "amount": 1150000,
+                "currency": "IDR"
+              },
+              "available_seats": 24,
+              "fare_class": "economy",
+              "baggage": {
+                "carry_on": 1,
+                "checked": 2
+              },
+              "amenities": [
+                "meal"
+              ]
+            },
+            {
+              "flight_id": "GA613",
+              "airline": "Garuda Indonesia",
+              "airline_code": "GA",
+              "departure": {
+                "airport": "UPG",
+                "city": "Makassar",
+                "time": "2025-12-22T08:00:00+08:00",
+                "terminal": "1"
+              },
+              "arrival": {
+                "airport": "CGK",
+                "city": "Jakarta",
+                "time": "2025-12-22T09:20:00+07:00",
+                "terminal": "3"
+              },
+              "duration_minutes": 140,
+              "stops": 0,
+              "aircraft": "Boeing 737-800",
+              "price": {
+                "amount": 1350000,
+                "currency": "IDR"
+              },
+              "available_seats": 20,
+              "fare_class": "economy",
+              "baggage": {
+                "carry_on": 1,
+                "checked": 2
+              },
+              "amenities": [
+                "wifi",
+                "meal"
+              ]
+            }
+          ]
+        }
+
+  lion_air:
+    enabled: true
+    base_url: "https://api.lionair.mock/v1/flights/search"
+    timeout_ms: 800            # caps the rate-limit wait, every attempt and every backoff
+    rate_limit:                # shared by every search; when hit, the call waits for a slot
+      requests_per_second: 10
+      burst: 5
+    retry:                     # only "service unavailable" is retried
+      max_attempts: 3          # 1 = no retry
+      initial_backoff_ms: 50   # doubles after each failed attempt
+      max_backoff_ms: 200
+    use_mock: true
+    mock:
+      delay_min_ms: 100
+      delay_max_ms: 200
+      fail_rate: 0.0
+      payload: |
+        {
+          "success": true,
+          "data": {
+            "available_flights": [
+              {
+                "id": "JT740",
+                "carrier": {
+                  "name": "Lion Air",
+                  "iata": "JT"
+                },
+                "route": {
+                  "from": {
+                    "code": "CGK",
+                    "name": "Soekarno-Hatta International",
+                    "city": "Jakarta"
+                  },
+                  "to": {
+                    "code": "DPS",
+                    "name": "Ngurah Rai International",
+                    "city": "Denpasar"
+                  }
+                },
+                "schedule": {
+                  "departure": "2025-12-15T05:30:00",
+                  "departure_timezone": "Asia/Jakarta",
+                  "arrival": "2025-12-15T08:15:00",
+                  "arrival_timezone": "Asia/Makassar"
+                },
+                "flight_time": 105,
+                "is_direct": true,
+                "pricing": {
+                  "total": 950000,
+                  "currency": "IDR",
+                  "fare_type": "ECONOMY"
+                },
+                "seats_left": 45,
+                "plane_type": "Boeing 737-900ER",
+                "services": {
+                  "wifi_available": false,
+                  "meals_included": false,
+                  "baggage_allowance": {
+                    "cabin": "7 kg",
+                    "hold": "20 kg"
+                  }
+                }
+              },
+              {
+                "id": "JT742",
+                "carrier": {
+                  "name": "Lion Air",
+                  "iata": "JT"
+                },
+                "route": {
+                  "from": {
+                    "code": "CGK",
+                    "name": "Soekarno-Hatta International",
+                    "city": "Jakarta"
+                  },
+                  "to": {
+                    "code": "DPS",
+                    "name": "Ngurah Rai International",
+                    "city": "Denpasar"
+                  }
+                },
+                "schedule": {
+                  "departure": "2025-12-15T11:45:00",
+                  "departure_timezone": "Asia/Jakarta",
+                  "arrival": "2025-12-15T14:35:00",
+                  "arrival_timezone": "Asia/Makassar"
+                },
+                "flight_time": 110,
+                "is_direct": true,
+                "pricing": {
+                  "total": 890000,
+                  "currency": "IDR",
+                  "fare_type": "ECONOMY"
+                },
+                "seats_left": 38,
+                "plane_type": "Boeing 737-800",
+                "services": {
+                  "wifi_available": false,
+                  "meals_included": false,
+                  "baggage_allowance": {
+                    "cabin": "7 kg",
+                    "hold": "20 kg"
+                  }
+                }
+              },
+              {
+                "id": "JT650",
+                "carrier": {
+                  "name": "Lion Air",
+                  "iata": "JT"
+                },
+                "route": {
+                  "from": {
+                    "code": "CGK",
+                    "name": "Soekarno-Hatta International",
+                    "city": "Jakarta"
+                  },
+                  "to": {
+                    "code": "DPS",
+                    "name": "Ngurah Rai International",
+                    "city": "Denpasar"
+                  }
+                },
+                "schedule": {
+                  "departure": "2025-12-15T16:20:00",
+                  "departure_timezone": "Asia/Jakarta",
+                  "arrival": "2025-12-15T21:10:00",
+                  "arrival_timezone": "Asia/Makassar"
+                },
+                "flight_time": 230,
+                "is_direct": false,
+                "stop_count": 1,
+                "layovers": [
+                  {
+                    "airport": "SUB",
+                    "duration_minutes": 75
+                  }
+                ],
+                "pricing": {
+                  "total": 780000,
+                  "currency": "IDR",
+                  "fare_type": "ECONOMY"
+                },
+                "seats_left": 52,
+                "plane_type": "Boeing 737-800",
+                "services": {
+                  "wifi_available": false,
+                  "meals_included": false,
+                  "baggage_allowance": {
+                    "cabin": "7 kg",
+                    "hold": "20 kg"
+                  }
+                }
+              },
+              {
+                "id": "JT741",
+                "carrier": {
+                  "name": "Lion Air",
+                  "iata": "JT"
+                },
+                "route": {
+                  "from": {
+                    "code": "DPS",
+                    "name": "Ngurah Rai International",
+                    "city": "Denpasar"
+                  },
+                  "to": {
+                    "code": "CGK",
+                    "name": "Soekarno-Hatta International",
+                    "city": "Jakarta"
+                  }
+                },
+                "schedule": {
+                  "departure": "2025-12-20T09:00:00",
+                  "departure_timezone": "Asia/Makassar",
+                  "arrival": "2025-12-20T09:45:00",
+                  "arrival_timezone": "Asia/Jakarta"
+                },
+                "flight_time": 105,
+                "is_direct": true,
+                "pricing": {
+                  "total": 900000,
+                  "currency": "IDR",
+                  "fare_type": "ECONOMY"
+                },
+                "seats_left": 40,
+                "plane_type": "Boeing 737-900ER",
+                "services": {
+                  "wifi_available": false,
+                  "meals_included": false,
+                  "baggage_allowance": {
+                    "cabin": "7 kg",
+                    "hold": "20 kg"
+                  }
+                }
+              },
+              {
+                "id": "JT743",
+                "carrier": {
+                  "name": "Lion Air",
+                  "iata": "JT"
+                },
+                "route": {
+                  "from": {
+                    "code": "DPS",
+                    "name": "Ngurah Rai International",
+                    "city": "Denpasar"
+                  },
+                  "to": {
+                    "code": "CGK",
+                    "name": "Soekarno-Hatta International",
+                    "city": "Jakarta"
+                  }
+                },
+                "schedule": {
+                  "departure": "2025-12-20T19:00:00",
+                  "departure_timezone": "Asia/Makassar",
+                  "arrival": "2025-12-20T19:50:00",
+                  "arrival_timezone": "Asia/Jakarta"
+                },
+                "flight_time": 110,
+                "is_direct": true,
+                "pricing": {
+                  "total": 850000,
+                  "currency": "IDR",
+                  "fare_type": "ECONOMY"
+                },
+                "seats_left": 36,
+                "plane_type": "Boeing 737-900ER",
+                "services": {
+                  "wifi_available": false,
+                  "meals_included": false,
+                  "baggage_allowance": {
+                    "cabin": "7 kg",
+                    "hold": "20 kg"
+                  }
+                }
+              },
+              {
+                "id": "JT980",
+                "carrier": {
+                  "name": "Lion Air",
+                  "iata": "JT"
+                },
+                "route": {
+                  "from": {
+                    "code": "DPS",
+                    "name": "Ngurah Rai International",
+                    "city": "Denpasar"
+                  },
+                  "to": {
+                    "code": "UPG",
+                    "name": "Sultan Hasanuddin International",
+                    "city": "Makassar"
+                  }
+                },
+                "schedule": {
+                  "departure": "2025-12-18T12:30:00",
+                  "departure_timezone": "Asia/Makassar",
+                  "arrival": "2025-12-18T13:50:00",
+                  "arrival_timezone": "Asia/Makassar"
+                },
+                "flight_time": 80,
+                "is_direct": true,
+                "pricing": {
+                  "total": 780000,
+                  "currency": "IDR",
+                  "fare_type": "ECONOMY"
+                },
+                "seats_left": 50,
+                "plane_type": "Boeing 737-900ER",
+                "services": {
+                  "wifi_available": false,
+                  "meals_included": false,
+                  "baggage_allowance": {
+                    "cabin": "7 kg",
+                    "hold": "20 kg"
+                  }
+                }
+              },
+              {
+                "id": "JT711",
+                "carrier": {
+                  "name": "Lion Air",
+                  "iata": "JT"
+                },
+                "route": {
+                  "from": {
+                    "code": "UPG",
+                    "name": "Sultan Hasanuddin International",
+                    "city": "Makassar"
+                  },
+                  "to": {
+                    "code": "CGK",
+                    "name": "Soekarno-Hatta International",
+                    "city": "Jakarta"
+                  }
+                },
+                "schedule": {
+                  "departure": "2025-12-22T14:00:00",
+                  "departure_timezone": "Asia/Makassar",
+                  "arrival": "2025-12-22T15:15:00",
+                  "arrival_timezone": "Asia/Jakarta"
+                },
+                "flight_time": 135,
+                "is_direct": true,
+                "pricing": {
+                  "total": 820000,
+                  "currency": "IDR",
+                  "fare_type": "ECONOMY"
+                },
+                "seats_left": 44,
+                "plane_type": "Boeing 737-900ER",
+                "services": {
+                  "wifi_available": false,
+                  "meals_included": false,
+                  "baggage_allowance": {
+                    "cabin": "7 kg",
+                    "hold": "20 kg"
+                  }
+                }
+              }
+            ]
+          }
+        }
+
+  batik_air:
+    enabled: true
+    base_url: "https://api.batikair.mock/v1/flights/search"
+    timeout_ms: 800            # caps the rate-limit wait, every attempt and every backoff
+    rate_limit:                # shared by every search; when hit, the call waits for a slot
+      requests_per_second: 10
+      burst: 5
+    retry:                     # only "service unavailable" is retried
+      max_attempts: 3          # 1 = no retry
+      initial_backoff_ms: 50   # doubles after each failed attempt
+      max_backoff_ms: 200
+    use_mock: true
+    mock:
+      delay_min_ms: 200
+      delay_max_ms: 400
+      fail_rate: 0.0
+      payload: |
+        {
+          "code": 200,
+          "message": "OK",
+          "results": [
+            {
+              "flightNumber": "ID6514",
+              "airlineName": "Batik Air",
+              "airlineIATA": "ID",
+              "origin": "CGK",
+              "destination": "DPS",
+              "departureDateTime": "2025-12-15T07:15:00+0700",
+              "arrivalDateTime": "2025-12-15T10:00:00+0800",
+              "travelTime": "1h 45m",
+              "numberOfStops": 0,
+              "fare": {
+                "basePrice": 980000,
+                "taxes": 120000,
+                "totalPrice": 1100000,
+                "currencyCode": "IDR",
+                "class": "Y"
+              },
+              "seatsAvailable": 32,
+              "aircraftModel": "Airbus A320",
+              "baggageInfo": "7kg cabin, 20kg checked",
+              "onboardServices": [
+                "Snack",
+                "Beverage"
+              ]
+            },
+            {
+              "flightNumber": "ID6520",
+              "airlineName": "Batik Air",
+              "airlineIATA": "ID",
+              "origin": "CGK",
+              "destination": "DPS",
+              "departureDateTime": "2025-12-15T13:30:00+0700",
+              "arrivalDateTime": "2025-12-15T16:20:00+0800",
+              "travelTime": "1h 50m",
+              "numberOfStops": 0,
+              "fare": {
+                "basePrice": 1050000,
+                "taxes": 130000,
+                "totalPrice": 1180000,
+                "currencyCode": "IDR",
+                "class": "Y"
+              },
+              "seatsAvailable": 18,
+              "aircraftModel": "Boeing 737-800",
+              "baggageInfo": "7kg cabin, 20kg checked",
+              "onboardServices": [
+                "Meal",
+                "Beverage",
+                "Entertainment"
+              ]
+            },
+            {
+              "flightNumber": "ID7042",
+              "airlineName": "Batik Air",
+              "airlineIATA": "ID",
+              "origin": "CGK",
+              "destination": "DPS",
+              "departureDateTime": "2025-12-15T18:45:00+0700",
+              "arrivalDateTime": "2025-12-15T23:50:00+0800",
+              "travelTime": "3h 5m",
+              "numberOfStops": 1,
+              "connections": [
+                {
+                  "stopAirport": "UPG",
+                  "stopDuration": "55m"
+                }
+              ],
+              "fare": {
+                "basePrice": 850000,
+                "taxes": 100000,
+                "totalPrice": 950000,
+                "currencyCode": "IDR",
+                "class": "Y"
+              },
+              "seatsAvailable": 41,
+              "aircraftModel": "Airbus A320",
+              "baggageInfo": "7kg cabin, 20kg checked",
+              "onboardServices": [
+                "Snack"
+              ]
+            },
+            {
+              "flightNumber": "ID6515",
+              "airlineName": "Batik Air",
+              "airlineIATA": "ID",
+              "origin": "DPS",
+              "destination": "CGK",
+              "departureDateTime": "2025-12-20T11:30:00+0800",
+              "arrivalDateTime": "2025-12-20T12:15:00+0700",
+              "travelTime": "1h 45m",
+              "numberOfStops": 0,
+              "fare": {
+                "basePrice": 930000,
+                "taxes": 120000,
+                "totalPrice": 1050000,
+                "currencyCode": "IDR",
+                "class": "Y"
+              },
+              "seatsAvailable": 27,
+              "aircraftModel": "Airbus A320",
+              "baggageInfo": "7kg cabin, 20kg checked",
+              "onboardServices": [
+                "Snack",
+                "Beverage"
+              ]
+            },
+            {
+              "flightNumber": "ID6200",
+              "airlineName": "Batik Air",
+              "airlineIATA": "ID",
+              "origin": "DPS",
+              "destination": "UPG",
+              "departureDateTime": "2025-12-18T15:00:00+0800",
+              "arrivalDateTime": "2025-12-18T16:25:00+0800",
+              "travelTime": "1h 25m",
+              "numberOfStops": 0,
+              "fare": {
+                "basePrice": 790000,
+                "taxes": 100000,
+                "totalPrice": 890000,
+                "currencyCode": "IDR",
+                "class": "Y"
+              },
+              "seatsAvailable": 30,
+              "aircraftModel": "Airbus A320",
+              "baggageInfo": "7kg cabin, 20kg checked",
+              "onboardServices": [
+                "Snack"
+              ]
+            }
+          ]
+        }
+
+  airasia:
+    enabled: true
+    base_url: "https://api.airasia.mock/v1/flights/search"
+    timeout_ms: 800            # caps the rate-limit wait, every attempt and every backoff
+    rate_limit:                # shared by every search; when hit, the call waits for a slot
+      requests_per_second: 10
+      burst: 5
+    retry:                     # only "service unavailable" is retried
+      max_attempts: 3          # 1 = no retry
+      initial_backoff_ms: 50   # doubles after each failed attempt
+      max_backoff_ms: 200
+    use_mock: true
+    mock:
+      delay_min_ms: 50
+      delay_max_ms: 150
+      fail_rate: 0.1
+      payload: |
+        {
+          "status": "ok",
+          "flights": [
+            {
+              "flight_code": "QZ520",
+              "airline": "AirAsia",
+              "from_airport": "CGK",
+              "to_airport": "DPS",
+              "depart_time": "2025-12-15T04:45:00+07:00",
+              "arrive_time": "2025-12-15T07:25:00+08:00",
+              "duration_hours": 1.67,
+              "direct_flight": true,
+              "price_idr": 650000,
+              "seats": 67,
+              "cabin_class": "economy",
+              "baggage_note": "Cabin baggage only, checked bags additional fee"
+            },
+            {
+              "flight_code": "QZ524",
+              "airline": "AirAsia",
+              "from_airport": "CGK",
+              "to_airport": "DPS",
+              "depart_time": "2025-12-15T10:00:00+07:00",
+              "arrive_time": "2025-12-15T12:45:00+08:00",
+              "duration_hours": 1.75,
+              "direct_flight": true,
+              "price_idr": 720000,
+              "seats": 54,
+              "cabin_class": "economy",
+              "baggage_note": "Cabin baggage only, checked bags additional fee"
+            },
+            {
+              "flight_code": "QZ532",
+              "airline": "AirAsia",
+              "from_airport": "CGK",
+              "to_airport": "DPS",
+              "depart_time": "2025-12-15T19:30:00+07:00",
+              "arrive_time": "2025-12-15T22:10:00+08:00",
+              "duration_hours": 1.67,
+              "direct_flight": true,
+              "price_idr": 595000,
+              "seats": 72,
+              "cabin_class": "economy",
+              "baggage_note": "Cabin baggage only, checked bags additional fee"
+            },
+            {
+              "flight_code": "QZ7250",
+              "airline": "AirAsia",
+              "from_airport": "CGK",
+              "to_airport": "DPS",
+              "depart_time": "2025-12-15T15:15:00+07:00",
+              "arrive_time": "2025-12-15T20:35:00+08:00",
+              "duration_hours": 4.33,
+              "direct_flight": false,
+              "stops": [
+                {
+                  "airport": "SOC",
+                  "wait_time_minutes": 95
+                }
+              ],
+              "price_idr": 485000,
+              "seats": 88,
+              "cabin_class": "economy",
+              "baggage_note": "Cabin baggage only, checked bags additional fee"
+            },
+            {
+              "flight_code": "QZ521",
+              "airline": "AirAsia",
+              "from_airport": "DPS",
+              "to_airport": "CGK",
+              "depart_time": "2025-12-20T08:15:00+08:00",
+              "arrive_time": "2025-12-20T09:00:00+07:00",
+              "duration_hours": 1.75,
+              "direct_flight": true,
+              "price_idr": 620000,
+              "seats": 60,
+              "cabin_class": "economy",
+              "baggage_note": "Cabin baggage only, checked bags additional fee"
+            },
+            {
+              "flight_code": "QZ533",
+              "airline": "AirAsia",
+              "from_airport": "DPS",
+              "to_airport": "CGK",
+              "depart_time": "2025-12-20T21:00:00+08:00",
+              "arrive_time": "2025-12-20T21:45:00+07:00",
+              "duration_hours": 1.75,
+              "direct_flight": true,
+              "price_idr": 560000,
+              "seats": 75,
+              "cabin_class": "economy",
+              "baggage_note": "Cabin baggage only, checked bags additional fee"
+            },
+            {
+              "flight_code": "QZ7251",
+              "airline": "AirAsia",
+              "from_airport": "DPS",
+              "to_airport": "CGK",
+              "depart_time": "2025-12-20T13:00:00+08:00",
+              "arrive_time": "2025-12-20T17:20:00+07:00",
+              "duration_hours": 5.33,
+              "direct_flight": false,
+              "stops": [
+                {
+                  "airport": "SOC",
+                  "wait_time_minutes": 95
+                }
+              ],
+              "price_idr": 470000,
+              "seats": 80,
+              "cabin_class": "economy",
+              "baggage_note": "Cabin baggage only, checked bags additional fee"
+            },
+            {
+              "flight_code": "QZ7703",
+              "airline": "AirAsia",
+              "from_airport": "UPG",
+              "to_airport": "CGK",
+              "depart_time": "2025-12-22T19:00:00+08:00",
+              "arrive_time": "2025-12-22T20:20:00+07:00",
+              "duration_hours": 2.33,
+              "direct_flight": true,
+              "price_idr": 640000,
+              "seats": 70,
+              "cabin_class": "economy",
+              "baggage_note": "Cabin baggage only, checked bags additional fee"
+            }
+          ]
+        }
+
