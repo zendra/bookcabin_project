@@ -23,7 +23,7 @@ Want to try it first? Jump to [§9 Setup and run](#9-setup-and-run) and [§10 AP
 
 ## 1. Architecture
 
-The service has three layers: **handler → service → resource**. The service layer owns the interfaces it depends on, and the resource layer implements them, so the service never imports a resource package. `main.go` is the only place where concrete types are created and wired together.
+The service has three layers: **handler → service → resource**. The service layer owns the interfaces it depends on, and the resource layer implements them, so the service never imports a resource package. `init.go` is the only place where concrete types are created and wired together; `main.go` just calls it.
 
 ```
 HTTP ──► middleware ──► handler ──► search.Service
@@ -41,7 +41,8 @@ HTTP ──► middleware ──► handler ──► search.Service
 
 ```
 .
-├── main.go                    # loads config, wires dependencies, starts the server, shuts down gracefully
+├── main.go                    # loads config, starts the server, shuts down gracefully
+├── init.go                    # wires dependencies: providers, cache, search service, handler, middleware
 ├── main_test.go               # end-to-end tests: real wiring and config.yaml, through HTTP
 ├── config/
 │   ├── config.go              # YAML structs and Load() (strict decoding, no value validation)
@@ -99,7 +100,7 @@ HTTP ──► middleware ──► handler ──► search.Service
 | Add a sort option | `model/sort.go`, `service/search/sort.go` | Nothing to change outside `model` and `service/search` |
 | Change the ranking | `service/search/ranking.go`, weights in `config/config.yaml` | Nothing to change outside `service/search` and the config |
 | Change the response format | `handler/types.go` (response types), `handler/search.go` (`constructResponse*`) | Nothing to change in `service/...` |
-| Add a provider (e.g. Citilink) | 1. `service/provider/types.go`: add its response struct<br>2. `service/provider/citilink.go`: add the `CitilinkClient` interface and an adapter to `model.Flight`<br>3. `resource/http/citilink.go`: add the client that implements `CitilinkClient`<br>4. `config/config.go`, `config/config.yaml`: add the provider key and settings<br>5. `main.go`: add a `case` in `buildSources` | Nothing to change in `service/search` or `service/aggregator` |
+| Add a provider (e.g. Citilink) | 1. `service/provider/types.go`: add its response struct<br>2. `service/provider/citilink.go`: add the `CitilinkClient` interface and an adapter to `model.Flight`<br>3. `resource/http/citilink.go`: add the client that implements `CitilinkClient`<br>4. `config/config.go`, `config/config.yaml`: add the provider key and settings<br>5. `init.go`: add a `case` in `buildSources` | Nothing to change in `service/search` or `service/aggregator` |
 
 ---
 
@@ -107,7 +108,7 @@ HTTP ──► middleware ──► handler ──► search.Service
 
 ### 2.1 Layered architecture with dependency inversion
 
-**What it is.** Three layers, handler → service → resource. Dependencies point inward, through interfaces that the service owns (the dependency inversion rule from Clean Architecture). `main.go` is the only place that knows the concrete types.
+**What it is.** Three layers, handler → service → resource. Dependencies point inward, through interfaces that the service owns (the dependency inversion rule from Clean Architecture). `init.go` is the only place that knows the concrete types.
 
 **Why it fits.** The brief asks for *"clear separation of concerns (providers, aggregation, filtering, caching)"*, and each of those maps to one place:
 
