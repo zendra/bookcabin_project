@@ -378,6 +378,7 @@ go mod download
 1. **Settings:** edit `config/config.yaml` (§5). The defaults run all four providers in mock mode, with the delays and failure rates from the brief, and **no cache**. Nothing needs to change for a first run.
 2. **Cache (optional):** start Redis (`redis-server`), then set `cache.redis.addr: "localhost:6379"` in `config/config.yaml`. Keep `protocol: 2` for Redis older than 6.
 3. **Secrets (optional):** set them as environment variables. Today the only one is `REDIS_PASSWORD`, needed only when Redis has a password (`export REDIS_PASSWORD=...`, or `$env:REDIS_PASSWORD="..."` in PowerShell).
+4. **Mock data (optional):** to test with other flight data, change the provider's `mock` block in `config/config.yaml`: `payload` is the JSON the provider returns, `delay_min_ms` / `delay_max_ms` set how long it takes, and `fail_rate` sets how often it fails (0 to 1). A broken `payload` lets you test how the service handles bad provider data. The tests check that the payloads start with the `sample_response/` flights, so `go test` fails if you change them. To keep the tests passing, edit a copy and run it with `-config` (§9.4).
 
 If the config file is missing, isn't valid YAML, or has an unknown key, the service exits with code 1.
 
@@ -402,7 +403,6 @@ go vet ./...
 ```
 
 The tests sit next to the code they test (`*_test.go`). `main_test.go` runs end-to-end tests against the real wiring, and the provider tests check each adapter against the sample payloads in `sample_response/`.
-
 ---
 
 ## 10. API
